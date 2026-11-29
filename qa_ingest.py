@@ -152,6 +152,46 @@ def display_field_name(field_names, entry_type, table, field):
     return next(iter(shared_labels)) if len(shared_labels) == 1 else humanise(field)
 
 
+def write_et_field_map(field_names, workbook_path, out_dir):
+    """Write the browser's field-label aliases alongside the generated QA data."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(workbook_path, read_only=True, data_only=True)
+    entry_names = {}
+    try:
+        for sheet in workbook.worksheets:
+            entry = _normalise_sheet(sheet.title)
+            entry_names[entry] = {
+                "covenant": "Covenant",
+                "easement": "Easement",
+            }.get(entry, sheet.title)
+    finally:
+        workbook.close()
+
+    mapping = {}
+    for (entry, table, field), label in field_names[0].items():
+        aliases = mapping.setdefault(f"{entry_names.get(entry, entry)}||{table}", {})
+        aliases[field] = label
+        aliases[label] = label
+    (out_dir / "et_field_map.json").write_text(
+        json.dumps(mapping, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def dedupe_display_fields(fields):
+    """Keep one displayed attribute per table/record, preferring its populated value."""
+    unique, positions = [], {}
+    for field in fields:
+        key = (field.get("table"), field.get("record_index", 0), field.get("label"))
+        position = positions.get(key)
+        if position is None:
+            positions[key] = len(unique)
+            unique.append(field)
+        elif not str(unique[position].get("value") or "").strip() and str(
+                field.get("value") or "").strip():
+            unique[position] = field
+    return unique
+
+
 def ordered_display_tables(field_names, entry_type, tables, records_by_table):
     """Display order for one entry, as ``(table, [field, ...])`` pairs.
 
@@ -619,6 +659,12 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
                              row.get("IS_ENTRY_STRIKETHROUGH") or "").strip().upper()
         struck_through = strike_marker in {"Y", "C", "U", "B", "F"}
         inactive = bool(cancellation_status) or struck_through
+        try:
+            source_pages = json.loads(row.get("source_pages") or "[]")
+        except json.JSONDecodeError:
+            source_pages = []
+        inactive_page = info.get("page") or next(
+            (page for value in source_pages if (page := to_int(value)) is not None), 1)
         if struck_through and not cancellation_status:
             cancellation_status = "Struck through"
         reason_codes = parse_reason_codes(row.get("reason_codes"))
@@ -631,6 +677,27 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
                 box = fraction(located.get("box"), sizes.get(page, (0, 0)))
                 if box:
                     boxes_by_page.setdefault(page, []).append(box)
+            system_fields = [
+                ("FOLIO_IMAGE_FILENAME",
+                 row.get("FT_FOLIO_TEXT.FOLIO_IMAGE_FILENAME") or
+                 row.get("FOLIO_IMAGE_FILENAME") or row.get("source_filename") or ""),
+                ("FT_ENTRY_TEXT_TYPE_NAME",
+                 row.get("FT_FOLIO_TEXT.FT_ENTRY_TEXT_TYPE_NAME") or
+                 row.get("FT_ENTRY_TEXT_TYPE_NAME") or entry_type),
+                ("IS_ENTRY_STRIKETHROUGH", "Yes"),
+            ]
+            fields.extend({
+                "label": display_field_name(
+                    field_names, entry_type, "FT_FOLIO_TEXT", field_name),
+                "value": str(value),
+                "table": "FT_FOLIO_TEXT",
+                "record_index": 0,
+                "page": inactive_page,
+                "basis": "",
+                "flag": flag,
+                "quote": "",
+                "box": None,
+            } for field_name, value in system_fields)
         else:
             records_by_table = {}
             for table in tables:
@@ -670,10 +737,7 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
                             "box": box,
                         })
 
-        try:
-            source_pages = json.loads(row.get("source_pages") or "[]")
-        except json.JSONDecodeError:
-            source_pages = []
+        fields = dedupe_display_fields(fields)
         regions = []
         for region in regions_by_entry.get(entry_id, []):
             region_page = region["page"]
@@ -876,6 +940,7 @@ def main(argv=None):
         parser.error(str(error))
 
     index = ingest(root, out_dir, public, warnings, field_names)
+    write_et_field_map(field_names, field_names_path, out_dir)
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
     (out_dir / "warnings.json").write_text(
         json.dumps({"count": len(warnings.items), "items": warnings.items},
