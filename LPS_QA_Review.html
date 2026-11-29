@@ -160,9 +160,18 @@ mark.fld.hit{background:rgba(255,160,0,.5)!important;outline:2px solid #E07B00;o
 .frow.on{background:#FFF7E8}
 .p-na{background:#EEF1F4;color:#5B6472}
 .work.qa-review-layout{display:grid;grid-template-columns:154px minmax(320px,1.12fr) minmax(360px,1fr);gap:12px;padding:12px;align-items:stretch;height:calc(100vh - 250px);min-height:560px}
+.work.qa-review-layout.entries-collapsed{grid-template-columns:42px minmax(320px,1.12fr) minmax(360px,1fr)}
 .qa-entry-rail,.qa-review-layout>.pane{height:100%;min-height:0;min-width:0}
 .qa-entry-rail{position:sticky;top:12px;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .qa-entry-list-heading{display:flex;justify-content:space-between;align-items:center;padding:12px 11px;border-bottom:1px solid var(--line);font-size:9px;letter-spacing:1.2px;color:var(--muted);font-weight:600}
+.qa-entry-toggle{display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:#fff;color:#526273}
+.qa-entry-toggle:hover{background:#F3F7FB;color:var(--blue-d)}
+.qa-entry-toggle svg{width:14px;height:14px}
+.qa-entry-rail.collapsed .qa-entry-list-heading{flex-direction:column;gap:8px;padding:7px 3px}
+.qa-entry-rail.collapsed .qa-entry-heading-label{display:none}
+.qa-entry-rail.collapsed .qa-entry-count{font-size:9px;letter-spacing:0}
+.qa-entry-rail.collapsed .qa-entry-toggle{width:27px}
+.qa-entry-rail.collapsed .qa-entry-list{display:none}
 .qa-entry-list{overflow:auto;min-height:0}
 .qa-entry-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:10px 10px 10px 11px;border:0;border-left:3px solid transparent;border-bottom:1px solid var(--line2);background:#fff;text-align:left;cursor:pointer}
 .qa-entry-item:hover{background:#F7FAFD}
@@ -213,8 +222,8 @@ mark.fld.hit{background:rgba(255,160,0,.5)!important;outline:2px solid #E07B00;o
 .qa-footer-toolbar .actions .sep{display:none}
 .qa-review-footer .actions .btn{width:100%;min-width:0;height:31px;padding:0 4px;font-size:10px}
 .qa-submit-folio{width:100%;justify-content:center}
-@media(max-width:1080px){.work.qa-review-layout{grid-template-columns:142px minmax(0,1fr);height:auto;min-height:0}.qa-entry-rail{grid-row:span 2;height:calc(100vh - 245px);min-height:480px}.qa-review-layout>.pane{height:calc(100vh - 245px);min-height:480px}.qa-review-layout>.qa-inspector{grid-column:2}.qa-inspector-scroll{max-height:none}}
-@media(max-width:700px){.work.qa-review-layout{grid-template-columns:minmax(0,1fr);padding:9px;gap:9px}.qa-entry-rail{grid-row:auto;position:static;height:210px;min-height:0}.qa-review-layout>.pane,.qa-review-layout>.qa-inspector{grid-column:1;height:70vh;min-height:420px}.qa-review-layout .document-toolbar{flex-wrap:wrap}.qa-review-layout .qa-review-footer{height:auto}.qa-footer-toolbar .actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1080px){.work.qa-review-layout{grid-template-columns:142px minmax(0,1fr);height:auto;min-height:0}.work.qa-review-layout.entries-collapsed{grid-template-columns:42px minmax(0,1fr)}.qa-entry-rail{grid-row:span 2;height:calc(100vh - 245px);min-height:480px}.qa-review-layout>.pane{height:calc(100vh - 245px);min-height:480px}.qa-review-layout>.qa-inspector{grid-column:2}.qa-inspector-scroll{max-height:none}}
+@media(max-width:700px){.work.qa-review-layout{grid-template-columns:minmax(0,1fr);padding:9px;gap:9px}.work.qa-review-layout.entries-collapsed{grid-template-columns:minmax(0,1fr)}.qa-entry-rail{grid-row:auto;position:static;height:210px;min-height:0}.qa-entry-rail.collapsed{height:46px}.qa-entry-rail.collapsed .qa-entry-list-heading{flex-direction:row;justify-content:flex-end;padding:7px 9px}.qa-entry-rail.collapsed .qa-entry-count{margin-right:auto}.qa-review-layout>.pane,.qa-review-layout>.qa-inspector{grid-column:1;height:70vh;min-height:420px}.qa-review-layout .document-toolbar{flex-wrap:wrap}.qa-review-layout .qa-review-footer{height:auto}.qa-footer-toolbar .actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -304,7 +313,7 @@ const inFocus=e=>FOCUS.length===0||FOCUS.includes(e.type);
 const hasFocus=F=>FOCUS.length>0&&F.E.some(e=>FOCUS.includes(e.type));
 const seqOf=F=>F.E.map((e,i)=>i).filter(i=>inFocus(F.E[i]));
 const S={f:0,src:'original',zoom:100,rot:0,hl:true,vals:{},comments:{},openC:null,draft:'',err:'',modal:null,mSel:'',mText:'',toast:'',fsel:null,scrollTo:null,
-  fs:[],groupOpen:{},complete:false};
+  fs:[],groupOpen:{},entriesCollapsed:false,complete:false};
 const newFs=()=>FOLIOS.map(F=>{
   const saved=loadSavedFolio(F.id);
   const status=F.E.map((_,index)=>saved.status&&saved.status[index]||'Pending');
@@ -462,8 +471,8 @@ function render(){
   const ftxt=FOCUS.length>4?FOCUS.slice(0,4).map(esc).join(', ')+' and '+(FOCUS.length-4)+' more':FOCUS.map(esc).join(', ');
   if(foc)h+='<div class="scope" role="note"><b style="font-weight:600">Intelligent QA focus ('+FOCUS.length+' entry type'+(FOCUS.length>1?'s':'')+'):</b> <span title="'+FOCUS.map(esc).join(', ')+'">'+ftxt+'</span>. '+seq.length+' of '+NE+' entries in this folio need review; the rest can be skipped.'+(SAVED_AT?' <span style="opacity:.8">Set at allocation, '+SAVED_AT+'.</span>':'')+'</div>';
   else h+='<div class="scope all" role="note"><b style="font-weight:600">'+(QA_MODE==='intelligent'?'Intelligent QA':'Random QA')+':</b> review all entries in this folio.</div>';
-  h+='<div class="work qa-review-layout">';
-  h+='<nav class="qa-entry-rail" aria-label="Entries in this folio"><div class="qa-entry-list-heading"><span>ENTRIES</span><span>'+NE+'</span></div><div class="qa-entry-list">';
+  h+='<div class="work qa-review-layout'+(S.entriesCollapsed?' entries-collapsed':'')+'">';
+  h+='<nav class="qa-entry-rail'+(S.entriesCollapsed?' collapsed':'')+'" aria-label="Entries in this folio"><div class="qa-entry-list-heading"><span class="qa-entry-heading-label">ENTRIES</span><span class="qa-entry-count">'+NE+'</span><button type="button" class="qa-entry-toggle" data-a="toggleentries" aria-controls="qa-entry-list" aria-expanded="'+(!S.entriesCollapsed)+'" aria-label="'+(S.entriesCollapsed?'Expand':'Collapse')+' entries" title="'+(S.entriesCollapsed?'Expand':'Collapse')+' entries">'+ic(S.entriesCollapsed?R:L)+'</button></div><div class="qa-entry-list" id="qa-entry-list">';
   F.E.forEach((e,i)=>{const focused=inFocus(e),cls=['qa-entry-item'];if(i===st.cur)cls.push('selected');if(focused)cls.push('focus');else if(foc)cls.push('skipped');
     const scope=!foc?'':(focused?'<span class="pill p-warn">QA focus</span>':'<span class="pill p-grey">Skip</span>');
     const pages=[...new Set([...e.regions.map(region=>region.page),...e.fields.map(field=>field.page)].filter(Boolean))];if(!pages.length&&e.page)pages.push(e.page);
@@ -537,6 +546,7 @@ function render(){
 const root=document.getElementById('root');
 root.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||el.disabled)return;const a=el.dataset.a,v=el.dataset.v;const st=FS(),NP=FF().pages.length;
   switch(a){
+    case 'toggleentries':S.entriesCollapsed=!S.entriesCollapsed;break;
     case 'fol':return setFolio(S.f+(+v));
     case 'pg':st.page=Math.max(1,Math.min(NP,st.page+(+v)));break;
     case 'page':st.page=+v;break;
