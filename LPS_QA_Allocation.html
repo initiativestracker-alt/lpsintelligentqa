@@ -115,7 +115,7 @@ const CHEV='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="
 function items(id){
   if(id==='batch')return BATCHES.map(b=>({v:b.v,label:b.v,short:b.v,meta:fmt(b.folios)+(b.folios===1?' folio':' folios')}));
   if(id==='folio'){const o=[];selBatches().forEach(b=>{o.push({group:'Batch '+b.v});(FOLIOS[b.v]||[]).forEach(f=>o.push({v:f,label:f,meta:b.v}));});return o;}
-  if(id==='et')return ETS.map(e=>({v:e[0],label:e[0],meta:Math.round(e[1]*100)+'%'}));
+  if(id==='et')return ETS.map(e=>({v:e[0],label:e[0],meta:fmt(e[1])+(e[1]===1?' entry':' entries')}));
   if(id==='tags')return [{group:'Script'},{v:'hw',label:'Handwritten'},{v:'ty',label:'Typed'},{group:'AI confidence flag'},{v:'ch',label:'High confidence',short:'High'},{v:'cm',label:'Medium confidence',short:'Med'},{v:'cl',label:'Low confidence',short:'Low'},{group:'Include notes'},{v:'nf',label:'Full text notes'},{v:'nm',label:'Marginal notes'}];
   if(id==='analyst')return ANALYSTS.map(a=>({v:a,label:'Mobius Analyst '+a,short:a}));
   if(id==='expert')return EXPERTS.map(e=>({v:e[0],label:e[1],short:e[1].replace('LPS QA ',''),meta:e[2]}));
@@ -264,7 +264,8 @@ async function boot(){
       FOLIOS[b.name]=(b.items||[]).map(it=>it.id);
       (b.items||[]).forEach(it=>ALL_FOLIOS.push(Object.assign({batch:b.name},it)));
     });
-    ETS=(index.entryTypes||[]).map(e=>[e.name,e.weight]);
+    // "Note" is a record kind, not a selectable entry type; sort the rest A–Z.
+    ETS=(index.entryTypes||[]).filter(e=>!/^notes?$/i.test(String(e.name||'').trim())).map(e=>[e.name,e.count]).sort((a,b)=>a[0].localeCompare(b[0]));
     S.ready=BATCHES.length>0;
   }catch(err){S.ready=false;}
   render();

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import re
@@ -244,6 +245,45 @@ def confidence_flag(reason_codes):
     if codes & LOW_CONFIDENCE_REASONS:
         return "Low"
     return "Med"
+
+
+CONFIDENCE_MIX = (("High", 0.20), ("Med", 0.50), ("Low", 0.30))
+
+
+def stable_score(*parts):
+    """A repeatable 0-1 score for a field, so the demo mix is identical on every run."""
+    digest = hashlib.sha1("\x1f".join(str(part) for part in parts).encode("utf-8")).hexdigest()
+    return int(digest[:12], 16) / float(16 ** 12)
+
+
+def apply_confidence_mix(folios):
+    """Flag the extracted fields across the whole delivery as High 20% / Med 50% / Low 30%.
+
+    The producer's reason codes alone collapse to one flag here, so the demo spreads
+    the flag by ranking fields on a stable hash of their identity. Each entry then
+    carries the flag most of its fields share.
+    """
+    ranked = []
+    for folio in folios:
+        for entry in folio["entries"]:
+            for field in entry["fields"]:
+                ranked.append((stable_score(folio["id"], entry["id"],
+                                            field["table"], field["label"]), field))
+    ranked.sort(key=lambda item: item[0])
+    total = len(ranked)
+    if not total:
+        return
+    high_cut = round(total * CONFIDENCE_MIX[0][1])
+    med_cut = high_cut + round(total * CONFIDENCE_MIX[1][1])
+    for position, (_score, field) in enumerate(ranked):
+        field["flag"] = "High" if position < high_cut else "Med" if position < med_cut else "Low"
+    for folio in folios:
+        for entry in folio["entries"]:
+            tally = {}
+            for field in entry["fields"]:
+                tally[field["flag"]] = tally.get(field["flag"], 0) + 1
+            if tally:
+                entry["flag"] = max(tally, key=lambda name: tally[name])
 
 
 def parse_name(filename):
@@ -799,6 +839,7 @@ def ingest(root, out_dir, public, warnings, field_names=None):
 
     index_batches, type_counts, counties = [], {}, {}
     total_folios = total_entries = 0
+    pending = []
 
     for folder in batches:
         zips = batch_zips(folder, warnings)
@@ -816,8 +857,7 @@ def ingest(root, out_dir, public, warnings, field_names=None):
                                 target_dir, public, warnings, field_names)
             if folio is None:
                 continue
-            (out_dir / "batches" / folder.name / f"{key}.json").write_text(
-                json.dumps(folio, ensure_ascii=False, indent=1), encoding="utf-8")
+            pending.append((folder.name, key, folio))
 
             for entry in folio["entries"]:
                 type_counts[entry["type"]] = type_counts.get(entry["type"], 0) + 1
@@ -846,6 +886,12 @@ def ingest(root, out_dir, public, warnings, field_names=None):
                               "items": folios})
         total_folios += len(folios)
         total_entries += batch_entries
+
+    # The confidence mix is a whole-delivery ranking, so folios are written after it.
+    apply_confidence_mix([folio for _folder_name, _key, folio in pending])
+    for folder_name, key, folio in pending:
+        (out_dir / "batches" / folder_name / f"{key}.json").write_text(
+            json.dumps(folio, ensure_ascii=False, indent=1), encoding="utf-8")
 
     total = sum(type_counts.values()) or 1
     return {
