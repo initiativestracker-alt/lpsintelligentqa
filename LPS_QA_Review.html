@@ -233,6 +233,16 @@ const ALLOCATION_ID=STORED&&STORED.id?STORED.id:'manual-review';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // Where qa_ingest.py wrote the delivery. Served from the same folder as this page.
 const DATA_ROOT='qa_data';
+// ET field-name mapping (Entry||Table -> {fieldName: lpsName}). Loaded from
+// qa_data/et_field_map.json (generated from "Updated ET Field Names.xlsx").
+let ET_FIELD_MAP={};
+function lpsLabel(entryType,table,label){
+  const e=({'Covenants':'Covenant','Easements':'Easement'}[entryType])||entryType||'';
+  const t=String(table||'').trim();
+  const l=String(label||'').trim();
+  const tbl=ET_FIELD_MAP[e+'||'+t];
+  return(tbl&&tbl[l])?tbl[l]:label;
+}
 
 // Folios injected at build time. At runtime the loader at the foot of this file reads
 // qa_data/index.json instead; this marker stays as a hand-edit escape hatch.
@@ -418,7 +428,7 @@ function imagePage(){
     [...boxes.values()].forEach((box,regionIndex)=>{h+='<button type="button" id="e'+i+'-r'+regionIndex+'" class="'+cls.join(' ')+'" style="'+pct(box)+'" data-a="pick" data-v="'+tgt+'" aria-label="'+(grp.length>1?'Entries '+grp.map(j=>F.E[j].no+' '+esc(F.E[j].type)).join(', '):'Entry '+e.no+', '+esc(e.type))+'"><span class="etag">'+tag+(anyFocus?' (QA Focus)':'')+'</span></button>';});
   });
   const e=F.E[st.cur];
-  if(e)e.fields.forEach((f,k)=>{if(!f.box||(f.page||e.page)!==st.page)return;const key=kOf(st.cur,k);h+='<button type="button" id="f'+key+'" class="fbox'+(S.fsel===key?' hit':'')+'" style="'+pct(f.box)+'" data-a="fpick" data-v="'+key+'" aria-label="'+esc(f.label)+'" title="'+esc(f.label)+': '+esc(f.value)+'"></button>';});
+  if(e)e.fields.forEach((f,k)=>{if(!f.box||(f.page||e.page)!==st.page)return;const key=kOf(st.cur,k);const lab=lpsLabel(e.type,f.table,f.label);h+='<button type="button" id="f'+key+'" class="fbox'+(S.fsel===key?' hit':'')+'" style="'+pct(f.box)+'" data-a="fpick" data-v="'+key+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+': '+esc(f.value)+'"></button>';});
   return h+'</div>';
 }
 function textView(){
@@ -427,7 +437,7 @@ function textView(){
   const list=F.E.map((e,i)=>[e,i]).filter(p=>p[0].page===st.page);
   if(!list.length)h+='<div class="small muted">No captured entries on this image.</div>';
   list.forEach(([e,i])=>{const cls=['oe'];if(i===st.cur)cls.push('sel');else if(foc&&inFocus(e))cls.push('focus');
-    h+='<button type="button" id="e'+i+'" class="'+cls.join(' ')+'" data-a="pick" data-v="'+i+'"><b style="font-weight:600">'+e.no+'. '+esc(e.type)+'</b>'+(e.inactive?' <span class="pill p-bad">Cancelled / struck-through · not captured</span>':'')+(foc&&inFocus(e)?' <span class="pill p-warn">QA Focus</span>':'')+'<br>'+e.fields.map((f,k)=>{const key=kOf(i,k);return '<span class="muted">'+esc(f.label)+':</span> <mark class="fld'+(S.fsel===key?' hit':'')+'" id="f'+key+'" data-a="fpick" data-v="'+key+'">'+esc(f.value)+'</mark>';}).join('<br>')+'</button>';});
+    h+='<button type="button" id="e'+i+'" class="'+cls.join(' ')+'" data-a="pick" data-v="'+i+'"><b style="font-weight:600">'+e.no+'. '+esc(e.type)+'</b>'+(e.inactive?' <span class="pill p-bad">Cancelled / struck-through · not captured</span>':'')+(foc&&inFocus(e)?' <span class="pill p-warn">QA Focus</span>':'')+'<br>'+e.fields.map((f,k)=>{const key=kOf(i,k);return '<span class="muted">'+esc(lpsLabel(e.type,f.table,f.label))+':</span> <mark class="fld'+(S.fsel===key?' hit':'')+'" id="f'+key+'" data-a="fpick" data-v="'+key+'">'+esc(f.value)+'</mark>';}).join('<br>')+'</button>';});
   return h;
 }
 function render(){
@@ -492,13 +502,14 @@ function render(){
   h+='<div class="qa-fields-header"><span>Field</span><span>Value</span><span>Flag</span><span style="text-align:center">Note</span></div>';
   for(const [table,records] of fieldGroups){
     const groupKey=S.f+'|'+cur.id+'|'+table;
-    h+='<details class="qa-field-group" data-group-key="'+esc(groupKey)+'"'+(S.groupOpen[groupKey]?' open':'')+'><summary>'+esc(table.replaceAll('_',' ').replaceAll('FT ','').replaceAll('LHOLD','Leasehold'))+'<span>'+records.size+'</span></summary><div class="qa-group-fields">';
+    let filled=0;for(const items of records.values())for(const [f,k] of items){const key=kOf(st.cur,k);const val=S.vals[key]!==undefined?S.vals[key]:String(f.value);if(String(val).trim())filled++;}
+    h+='<details class="qa-field-group" data-group-key="'+esc(groupKey)+'"'+(S.groupOpen[groupKey]?' open':'')+'><summary>'+esc(table.replaceAll('_',' ').replaceAll('FT ','').replaceAll('LHOLD','Leasehold'))+'<span>'+filled+'</span></summary><div class="qa-group-fields">';
     for(const [record,items] of records){
       h+='<div class="qa-record-heading">Record '+(Number(record)+1)+'</div>';
-      items.forEach(([f,k])=>{const key=kOf(st.cur,k);const v=S.vals[key]!==undefined?S.vals[key]:String(f.value);const ed=v!==String(f.value);const cm=S.comments[key]||'';const op=S.openC===key;const on=S.fsel===key;
-    h+='<div class="frow'+(on?' on':'')+'" style="border-bottom:1px solid var(--line2)"><div class="fgrid"><button type="button" class="flab" data-a="fpick" data-v="'+key+'" aria-pressed="'+on+'" title="'+(f.onImage?'Locate on image':'No marked position on the image')+'">'+ic(PIN)+'<span>'+esc(f.label)+'</span></button><div><input id="fv'+key+'" class="fv'+(ed?' ed':'')+'" value="'+esc(v)+'" data-i="val" data-k="'+key+'" aria-label="'+esc(f.label)+' value">'+(ed?'<div class="xs" style="color:#9A4A00">Corrected by QA, was: '+esc(f.value)+'</div>':'')+'</div>'+flagP(f.flag)+'<button type="button" class="cbtn'+(cm||op?' has':'')+'" data-a="cmt" data-v="'+key+'" aria-expanded="'+op+'" aria-label="'+(cm?'Edit':'Add')+' QA note on '+esc(f.label)+'">'+ic('<path d="M4 5h16v11H9l-5 4z"/>')+(cm?'<span class="dot"></span>':'')+'</button></div>';
+      items.forEach(([f,k])=>{const key=kOf(st.cur,k);const v=S.vals[key]!==undefined?S.vals[key]:String(f.value);const ed=v!==String(f.value);const cm=S.comments[key]||'';const op=S.openC===key;const on=S.fsel===key;const lab=lpsLabel(cur.type,f.table,f.label);
+    h+='<div class="frow'+(on?' on':'')+'" style="border-bottom:1px solid var(--line2)"><div class="fgrid"><button type="button" class="flab" data-a="fpick" data-v="'+key+'" aria-pressed="'+on+'" title="'+(f.onImage?'Locate on image':'No marked position on the image')+'">'+ic(PIN)+'<span>'+esc(lab)+'</span></button><div><input id="fv'+key+'" class="fv'+(ed?' ed':'')+'" value="'+esc(v)+'" data-i="val" data-k="'+key+'" aria-label="'+esc(lab)+' value">'+(ed?'<div class="xs" style="color:#9A4A00">Corrected by QA, was: '+esc(f.value)+'</div>':'')+'</div>'+flagP(f.flag)+'<button type="button" class="cbtn'+(cm||op?' has':'')+'" data-a="cmt" data-v="'+key+'" aria-expanded="'+op+'" aria-label="'+(cm?'Edit':'Add')+' QA note on '+esc(lab)+'">'+ic('<path d="M4 5h16v11H9l-5 4z"/>')+(cm?'<span class="dot"></span>':'')+'</button></div>';
     if(cm&&!op)h+='<div class="savednote">QA note: '+esc(cm)+'</div>';
-    if(op)h+='<div class="noteed"><label for="nt'+key+'" class="xs" style="font-weight:500">QA note on '+esc(f.label)+'</label><textarea id="nt'+key+'" rows="2" data-i="draft" placeholder="What needs fixing, and why">'+esc(S.draft)+'</textarea><div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn btn-quiet btn-sm" data-a="cancel">Cancel</button><button type="button" class="btn btn-sm" style="background:var(--blue);color:#fff" data-a="save" data-v="'+key+'">Save Note</button></div></div>';
+    if(op)h+='<div class="noteed"><label for="nt'+key+'" class="xs" style="font-weight:500">QA note on '+esc(lab)+'</label><textarea id="nt'+key+'" rows="2" data-i="draft" placeholder="What needs fixing, and why">'+esc(S.draft)+'</textarea><div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" class="btn btn-quiet btn-sm" data-a="cancel">Cancel</button><button type="button" class="btn btn-sm" style="background:var(--blue);color:#fff" data-a="save" data-v="'+key+'">Save Note</button></div></div>';
     h+='</div>';});
     }
     h+='</div></details>';
@@ -565,6 +576,10 @@ root.addEventListener('change',e=>{if(e.target.dataset.i==='msel')S.mSel=e.targe
 // built-in sample folio is shown so the page is never blank.
 async function boot(){
   let folios=null,note='';
+  try{
+    const mapRes=await fetch(DATA_ROOT+'/et_field_map.json',{cache:'no-store'});
+    if(mapRes.ok)ET_FIELD_MAP=await mapRes.json();
+  }catch(err){}
   try{
     const res=await fetch(DATA_ROOT+'/index.json',{cache:'no-store'});
     if(!res.ok)throw new Error('HTTP '+res.status);
