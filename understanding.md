@@ -283,7 +283,7 @@ From `land_records_digitization-main` (see `folio_capture/export.py`, `folio_cap
 | **Artefact-family grouping** | Follows the producer's naming convention (§3.3): one folio = files sharing a base name, with `_N` evaluated on that shared base. |
 | **QA verdicts** | Saved in this browser's `localStorage` with field corrections, notes, and folio submission state. This is not shared across reviewers or devices and is not a server audit trail. |
 | **`LPS_QA_Builder.html`** | Out of scope and ignored; all references removed from the pages and from this document. Ingestion still enters through the `/*IMPORTED_START*/ … /*IMPORTED_END*/` markers. |
-| **Raw OCR text** | Not needed and not requested as an export. Review defaults to the source document image with extracted-entry and field boxes; its OCR view renders captured entries and values — see §5.6. |
+| **Raw OCR text** | Not needed and not requested as an export. Review defaults to the source document image kept clear of box clutter: the entry outline appears only once its entry is clicked, and a single field box only once that attribute is clicked. Its OCR view renders captured entries and values — see §5.6. |
 
 ### 5.4 Relationship to producer-side duplicate handling
 
@@ -418,7 +418,9 @@ Entry : { type, page, order, box, heading?, margin?, text?,
    QA experts; empty result or no expert selected is an error.
 4. **Review.** Per entry: `Accept Entry` / `Reject Entry`. Active-entry rejection requires a field-level QA
    note; inactive entries can be resolved without fields. Field values and notes persist locally. `Submit Folio`
-   stays disabled until all in-scope entries are resolved, then advances through the queue.
+   stays disabled until all in-scope entries are resolved, then advances through the queue. The document is
+   shown without overlays by default: clicking an entry outlines its region, and clicking one attribute marks
+   that attribute's position — nothing else is drawn, so the scan stays readable.
 5. **Sampling-eligibility signals (Analytics).** Accepted at **≥98%**; Accepted w/ Feedback **96–97.9%**;
    Rejected (sent to rework) **<96%**; entry types at **≥99%** are flagged "Sampling Eligible".
 6. **Intelligent-only reporting.** Folio-wise detail, expert completion, per-analyst accuracy and stratum,

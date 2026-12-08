@@ -321,7 +321,7 @@ let FOLIOS=[];
 const inFocus=e=>FOCUS.length===0||FOCUS.includes(e.type);
 const hasFocus=F=>FOCUS.length>0&&F.E.some(e=>FOCUS.includes(e.type));
 const seqOf=F=>F.E.map((e,i)=>i).filter(i=>inFocus(F.E[i]));
-const S={f:0,src:'original',zoom:100,rot:0,hl:true,vals:{},comments:{},openC:null,draft:'',err:'',modal:null,mSel:'',mText:'',toast:'',fsel:null,scrollTo:null,
+const S={f:0,src:'original',zoom:100,rot:0,hl:true,vals:{},comments:{},openC:null,draft:'',err:'',modal:null,mSel:'',mText:'',toast:'',fsel:null,emark:false,scrollTo:null,
   fs:[],groupOpen:{},entriesCollapsed:true,summaryOpen:true,complete:false};
 const newFs=()=>FOLIOS.map(F=>{
   const saved=loadSavedFolio(F.id);
@@ -381,16 +381,18 @@ const stP=s=>'<span class="pill s-'+s.toLowerCase()+'">'+s+'</span>';
 const pct=b=>'left:'+(b[0]*100)+'%;top:'+(b[1]*100)+'%;width:'+((b[2]-b[0])*100)+'%;height:'+((b[3]-b[1])*100)+'%';
 const kOf=(i,k)=>S.f+'.'+i+'.'+k;
 
-function go(i,fromList){const F=FF(),st=FS();if(i<0||i>=F.E.length)return;const entry=F.E[i];st.cur=i;if(!entry.regions.some(r=>r.page===st.page))st.page=entry.page;S.openC=null;S.draft='';S.err='';S.fsel=null;S.scrollTo='e'+i;if(fromList)st.listOpen=false;render();}
-function pickField(key){const [f,i,k]=key.split('.').map(Number);if(f!==S.f)return;const st=FS(),entry=FF().E[i],field=entry.fields[k];if(st.cur!==i){st.cur=i;S.openC=null;S.draft='';}st.page=field.page||entry.page;S.fsel=key;S.scrollTo='f'+key;render();}
+// Selecting an entry clears the field selection and reveals that entry's outline on the image;
+// nothing is outlined until the analyst asks for it.
+function go(i,fromList){const F=FF(),st=FS();if(i<0||i>=F.E.length)return;const entry=F.E[i];st.cur=i;if(!entry.regions.some(r=>r.page===st.page))st.page=entry.page;S.openC=null;S.draft='';S.err='';S.fsel=null;S.emark=true;S.scrollTo='e'+i;if(fromList)st.listOpen=false;render();}
+function pickField(key){const [f,i,k]=key.split('.').map(Number);if(f!==S.f)return;const st=FS(),entry=FF().E[i],field=entry.fields[k];if(st.cur!==i){st.cur=i;S.openC=null;S.draft='';S.emark=false;}st.page=field.page||entry.page;S.fsel=key;S.scrollTo='f'+key;render();}
 function step(d){const F=FF(),st=FS(),seq=seqOf(F);const k=seq.indexOf(st.cur);let t;if(k<0)t=d>0?seq.find(x=>x>st.cur):[...seq].reverse().find(x=>x<st.cur);else t=seq[k+d];if(t!==undefined)go(t);}
 function canStep(d){const F=FF(),st=FS(),seq=seqOf(F);const k=seq.indexOf(st.cur);if(k<0)return d>0?seq.some(x=>x>st.cur):seq.some(x=>x<st.cur);return seq[k+d]!==undefined;}
 function flash(m){S.toast=m;render();clearTimeout(window._t);window._t=setTimeout(()=>{S.toast='';render();},2600);}
-function setFolio(n){if(n<0||n>=FOLIOS.length)return;S.f=n;S.openC=null;S.draft='';S.err='';S.fsel=null;S.scrollTo=null;render();}
+function setFolio(n){if(n<0||n>=FOLIOS.length)return;S.f=n;S.openC=null;S.draft='';S.err='';S.fsel=null;S.emark=false;S.scrollTo=null;render();}
 function decide(st){
   const F=FF(),fs=FS(),i=fs.cur;const hasNote=F.E[i].fields.some((f,k)=>S.comments[kOf(i,k)]);
   if(st==='Rejected'&&!F.E[i].inactive&&!hasNote){S.err='Add a QA note on at least one field before rejecting.';render();return;}
-  fs.status[i]=st;S.err='';S.openC=null;S.draft='';S.fsel=null;
+  fs.status[i]=st;S.err='';S.openC=null;S.draft='';S.fsel=null;S.emark=false;
   const seq=seqOf(F),ordered=seq.filter(j=>j>i).concat(seq.filter(j=>j<=i));
   const next=ordered.find(j=>fs.status[j]==='Pending');
   if(next>=0){fs.cur=next;fs.page=F.E[next].page;S.scrollTo='e'+next;}
@@ -426,9 +428,10 @@ function imagePage(){
   const pageContent=pg&&pg.img?'<img src="'+pg.img+'" alt="Folio '+esc(F.id)+', image '+st.page+'">':
     '<div class="missing-doc-page" style="aspect-ratio:'+(pg?.width||612)+'/'+(pg?.height||842)+'"><b>Source image unavailable for page '+st.page+'</b><span>Entry positions are shown when geometry is available.</span></div>';
   let h=pageContent+'<div class="ov">';
+  // Only the entry the analyst clicked is outlined (S.emark); the rest stay clear of the scan.
   F.E.forEach((e,i)=>{
     const grp=F.E.map((x,j)=>j).filter(j=>F.E[j].page===e.page&&F.E[j].order===e.order);
-    if(grp[0]!==i||!grp.includes(st.cur))return;
+    if(!S.emark||grp[0]!==i||!grp.includes(st.cur))return;
     const boxes=new Map();
     grp.forEach(j=>{
       const entry=F.E[j];
@@ -445,8 +448,9 @@ function imagePage(){
     const tag=(grp.length>1?F.E[grp[0]].no+'–'+F.E[grp[grp.length-1]].no+'. ':'')+grp.map(j=>esc(F.E[j].type)+(F.E[j].inactive?' · cancelled / struck-through, not captured':'')+(st.status[j]!=='Pending'?' ('+st.status[j]+')':'')).join(', ');
     [...boxes.values()].forEach((box,regionIndex)=>{h+='<button type="button" id="e'+i+'-r'+regionIndex+'" class="'+cls.join(' ')+'" style="'+pct(box)+'" data-a="pick" data-v="'+tgt+'" aria-label="'+(grp.length>1?'Entries '+grp.map(j=>F.E[j].no+' '+esc(F.E[j].type)).join(', '):'Entry '+e.no+', '+esc(e.type))+'"><span class="etag">'+tag+(anyFocus?' (QA Focus)':'')+'</span></button>';});
   });
+  // Field positions stay hidden until a specific attribute is picked (S.fsel), so the scan reads cleanly.
   const e=F.E[st.cur];
-  if(e)e.fields.forEach((f,k)=>{if(!f.box||(f.page||e.page)!==st.page)return;const key=kOf(st.cur,k);const lab=lpsLabel(e.type,f.table,f.label);h+='<button type="button" id="f'+key+'" class="fbox'+(S.fsel===key?' hit':'')+'" style="'+pct(f.box)+'" data-a="fpick" data-v="'+key+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+': '+esc(f.value)+'"></button>';});
+  if(e)e.fields.forEach((f,k)=>{if(!f.box||(f.page||e.page)!==st.page)return;const key=kOf(st.cur,k);if(S.fsel!==key)return;const lab=lpsLabel(e.type,f.table,f.label);h+='<button type="button" id="f'+key+'" class="fbox hit" style="'+pct(f.box)+'" data-a="fpick" data-v="'+key+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+': '+esc(f.value)+'"></button>';});
   return h+'</div>';
 }
 function textView(){
@@ -492,11 +496,11 @@ function render(){
   h+='<section class="card pane" aria-label="Folio image"><div class="bar"><b style="font-weight:500;margin-right:6px">'+esc(F.file)+'_p'+st.page+'.pdf</b><span role="group" aria-label="Images in folio" style="display:flex;gap:4px;flex-wrap:wrap">'+F.pages.map((p,n)=>'<button type="button" class="tab" data-a="page" data-v="'+(n+1)+'" aria-pressed="'+(n+1===st.page)+'" aria-label="Image '+(n+1)+'">'+(n+1)+'</button>').join('')+'</span>';
   h+='<div class="viewer-mode"><span class="viewer-mode-label">View</span><span class="seg" role="group" aria-label="Document view"><button type="button" data-a="src" data-v="original" aria-pressed="'+(S.src==='original')+'">Original</button><button type="button" data-a="src" data-v="ocr" aria-pressed="'+(S.src==='ocr')+'">OCR</button></span></div>';
   h+='<div class="tools"><span class="small" style="padding:0 8px;min-width:44px;text-align:center">'+S.zoom+'%</span><button type="button" data-a="zout" aria-label="Zoom out">'+ic('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>')+'</button><button type="button" data-a="zin" aria-label="Zoom in">'+ic('<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>')+'</button><button type="button" data-a="fit" aria-label="Fit to width">'+ic('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')+'</button><button type="button" data-a="rot" aria-label="Rotate 90 degrees">'+ic('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>')+'</button><button type="button" data-a="reset" aria-label="Reset view">'+ic('<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>')+'</button><button type="button" data-a="hl" aria-pressed="'+S.hl+'" aria-label="Show selected entry outline">'+ic('<rect x="4" y="5" width="16" height="5" rx="1"/><rect x="4" y="14" width="16" height="5" rx="1" stroke-dasharray="2 2"/>')+'</button></div></div>';
-  h+='<div class="legend">'+(S.hl&&cur?'<span><span style="width:12px;height:12px;border:'+(cur.inactive?'2px solid #B42318':'2px solid #2F6FD6')+';border-radius:2px'+(cur.inactive?';background:rgba(180,35,24,.08)':'')+'"></span>'+(cur.inactive?'Selected cancelled / struck-through entry':'Selected entry outline')+'</span>':'')+'<span><span style="width:14px;height:10px;background:rgba(255,160,0,.45);border:1.5px solid #E07B00;border-radius:2px"></span>Selected field text</span></div>';
+  h+='<div class="legend">'+(S.emark&&cur?'<span><span style="width:12px;height:12px;border:'+(cur.inactive?'2px solid #B42318':'2px solid #2F6FD6')+';border-radius:2px'+(cur.inactive?';background:rgba(180,35,24,.08)':'')+'"></span>'+(cur.inactive?'Selected cancelled / struck-through entry':'Selected entry outline')+'</span>':'')+'<span><span style="width:14px;height:10px;background:rgba(255,160,0,.45);border:1.5px solid #E07B00;border-radius:2px"></span>Selected field text</span>'+(S.emark||S.fsel?'':'<span>Select an entry to outline its region, or a field to mark its position on the image.</span>')+'</div>';
   if(cur&&cur.page!==st.page)h+='<div class="small" style="display:flex;align-items:center;gap:10px;padding:7px 12px;background:#EAF2FD;border-bottom:1px solid #D6E4F5;color:var(--blue-d)">Selected entry '+cur.no+' ('+esc(cur.type)+') is on image '+cur.page+'.<button type="button" class="btn btn-blue btn-sm" style="margin-left:auto;height:26px" data-a="page" data-v="'+cur.page+'">Go to Image '+cur.page+'</button></div>';
   if(F.hasSource===false)h+='<div class="small" role="status" style="padding:7px 12px;background:#FFF8EC;border-bottom:1px solid #F3DDB8;color:#6B4400">The delivery has no original source image for this folio.</div>';
   else if(S.fsel){const k=+S.fsel.split('.')[2];const fld=cur&&cur.fields[k];if(fld&&!fld.onImage)h+='<div class="small" style="padding:7px 12px;background:#FFF8EC;border-bottom:1px solid #F3DDB8;color:#6B4400">'+esc(fld.label)+' has no marked position on the image'+(isImg?'.':'; it is derived from the folio header or entry context.')+'</div>';}
-  else if(isImg&&cur&&cur.page===st.page&&!cur.box)h+='<div class="small" style="padding:7px 12px;background:#FFF8EC;border-bottom:1px solid #F3DDB8;color:#6B4400">No bounding box was marked for this entry.</div>';
+  else if(S.emark&&isImg&&cur&&cur.page===st.page&&!cur.box)h+='<div class="small" style="padding:7px 12px;background:#FFF8EC;border-bottom:1px solid #F3DDB8;color:#6B4400">No bounding box was marked for this entry.</div>';
   const tf='transform:rotate('+S.rot+'deg) scale('+(S.zoom/100)+')';
   h+='<div class="viewer">';
   if(S.src==='ocr'&&isImg)h+='<div class="ocrview" style="'+tf+'">'+textView()+'</div>';
