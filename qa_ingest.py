@@ -55,7 +55,7 @@ META_COLUMNS = ["source_id", "source_filename", "folio_name", "folio_number", "c
                 "revision", "scope", "folio_issues", "local_relationships"]
 
 # Synthesised by the exporter for record identity and status, already carried by other columns.
-SKIP_FIELDS = {"FOLIO_IMAGE_FILENAME", "FT_ENTRY_TEXT_TYPE_NAME", "IS_ENTRY_STRIKETHROUGH"}
+SKIP_FIELDS = {"IS_ENTRY_STRIKETHROUGH"}
 
 COUNTY_PREFIX = {"antrim": "AN", "armagh": "AM", "down": "DN", "fermanagh": "FE",
                  "londonderry": "LY", "derry": "LY", "tyrone": "TY"}
@@ -147,10 +147,11 @@ def display_field_name(field_names, entry_type, table, field):
     table_key = str(table or "").strip().split("|")[-1].strip().upper()
     field_key = str(field or "").strip().upper()
     label = by_sheet.get((_normalise_sheet(entry_type), table_key, field_key))
-    if label:
+    if label and label.strip().upper() != field_key:
         return label
     shared_labels = by_table_field.get((table_key, field_key), set())
-    return next(iter(shared_labels)) if len(shared_labels) == 1 else humanise(field)
+    shared = next((l for l in shared_labels if l.strip().upper() != field_key), None)
+    return shared if shared else humanise(field)
 
 
 def write_et_field_map(field_names, workbook_path, out_dir):
@@ -723,7 +724,6 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
                 ("FT_ENTRY_TEXT_TYPE_NAME",
                  row.get("FT_FOLIO_TEXT.FT_ENTRY_TEXT_TYPE_NAME") or
                  row.get("FT_ENTRY_TEXT_TYPE_NAME") or entry_type),
-                ("IS_ENTRY_STRIKETHROUGH", "Yes"),
             ]
             fields.extend({
                 "label": display_field_name(
