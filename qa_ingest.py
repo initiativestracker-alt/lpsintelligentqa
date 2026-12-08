@@ -211,11 +211,10 @@ def ordered_display_tables(field_names, entry_type, tables, records_by_table):
         if field not in seen[table]:
             seen[table].append(field)
     for table, fields in ordered:
-        if not records_by_table.get(table):
-            continue
-        for field in tables.get(table, ()):
-            if field not in fields:
-                fields.append(field)
+        if records_by_table.get(table):
+            for field in tables.get(table, ()):
+                if field not in fields:
+                    fields.append(field)
     for table, fields in tables.items():
         if table in seen or not records_by_table.get(table):
             continue
