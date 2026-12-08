@@ -816,7 +816,11 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
         "hasSource": bool(family["source"] or family["images"]),
         "pages": [{"img": url, "width": round(w, 1), "height": round(h, 1)} for _p, url, w, h in pages],
         "pageFiles": [f"p{n + 1}" for n in range(len(pages))],
-        "entries": sorted(built, key=lambda e: (e["page"], e["order"], e["id"])),
+        "entries": sorted(built, key=lambda e: (
+            e["page"],
+            e["box"][1] if e.get("box") else 0,
+            e["id"]
+        )),
     }
 
 
