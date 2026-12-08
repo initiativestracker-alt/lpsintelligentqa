@@ -788,12 +788,13 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
                        if region_boxes]
         page = (regions[0]["page"] if regions else
                 info.get("page") or (source_pages[0] if source_pages else 1))
-        number = to_int(info.get("number")) or to_int(row.get("entry_number"))
+        sort_y = regions[0]["box"][1] if regions else 0
         built.append({
             "id": entry_id,
             "type": entry_type,
             "page": page,
-            "order": number if number is not None else entry["index"] + 1,
+            "order": 0,  # assigned after sorting by visual position
+            "sort_y": sort_y,
             "recordKind": row.get("record_kind") or "entry",
             "inactive": inactive,
             "cancellationStatus": cancellation_status,
@@ -803,6 +804,15 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
             "regions": regions,
             "fields": fields,
         })
+
+    # Match the producer's display order: page, then the top Y of the entry's first region.
+    built.sort(key=lambda e: (e["page"], e["sort_y"], e["id"]))
+    # Assign sequential entry numbers per page so the left rail matches the folio screen.
+    per_page = {}
+    for entry in built:
+        per_page[entry["page"]] = per_page.get(entry["page"], 0) + 1
+        entry["order"] = per_page[entry["page"]]
+        entry.pop("sort_y", None)
 
     return {
         "kind": "image",
@@ -816,7 +826,7 @@ def build_folio(key, family, payloads, batch_name, out_dir, public, warnings, fi
         "hasSource": bool(family["source"] or family["images"]),
         "pages": [{"img": url, "width": round(w, 1), "height": round(h, 1)} for _p, url, w, h in pages],
         "pageFiles": [f"p{n + 1}" for n in range(len(pages))],
-        "entries": sorted(built, key=lambda e: (e["page"], e["order"], e["id"])),
+        "entries": built,
     }
 
 
